@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Калькулятор маржинальной матрицы</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body { margin: 16px; background: #fff; color:#111; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .grid { display:grid; grid-template-columns: repeat(4, minmax(180px, 1fr)); gap: 12px; }
+    .card { border:1px solid #ddd; border-radius: 10px; padding: 12px; }
+    .card h2 { font-size: 14px; margin: 0 0 8px; }
+    label { display:block; font-size: 12px; margin: 8px 0 4px; color:#333; }
+    input, textarea { width:100%; padding: 8px; border:1px solid #ccc; border-radius: 8px; font-size: 14px; }
+    textarea { min-height: 90px; resize: vertical; }
+    .row { display:flex; gap: 8px; }
+    .row > * { flex:1; }
+    .actions { display:flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    button { padding: 10px 12px; border-radius: 8px; border:1px solid #ccc; background:#f7f7f7; cursor:pointer; }
+    button:hover { background:#efefef; }
+    .note { font-size: 12px; color:#555; margin-top: 8px; line-height: 1.35; }
+    table { width:100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { border:1px solid #ddd; padding: 8px; vertical-align: top; }
+    th { background:#f3f3f3; position: sticky; top: 0; z-index: 1; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .small { font-size: 12px; color:#444; }
+    .wrap { overflow:auto; border:1px solid #ddd; border-radius: 10px; }
+    .badge { display:inline-block; padding:2px 8px; border-radius: 999px; background:#f3f3f3; border:1px solid #ddd; font-size: 12px; }
+	.money {
+	  line-height: 1.15;
+	}
+	.money .som {
+	  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+	}
+	.money .usd {
+	  font-size: 11px;
+	  color: #1a7f37;
+	}
+	
+	.m-red { color:#b42318; font-weight:600; }      /* <10% */
+.m-orange { color:#d97706; font-weight:600; }   /* 10–15% */
+.m-green { color:#15803d; font-weight:600; }    /* >20% */
+.m-purple { color:#6d28d9; font-weight:600; }   /* >40% */
+
+.cur-tjs { font-size: 12px; color:#374151; }
+.cur-usd { font-size: 11px; color:#1a7f37; }
+
+
+  </style>
+</head>
+<body>
+  <h1>Калькулятор маржинальной матрицы (TJS)</h1>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Товар и курс</h2>
+
+      <div class="row">
+        <div>
+          <label>Закупка за шт ($)</label>
+          <input id="buyUsd" type="number" step="0.0001" value="16.1" />
+        </div>
+        <div>
+          <label>Курс (TJS/1$)</label>
+          <input id="fx" type="number" step="0.0001" value="9.25" />
+        </div>
+      </div>
+
+      <label>Отпускные цены (TJS), через запятую</label>
+      <input id="sellSomList" value="380,450,500,550" />
+
+      <label>Кол-ва (шт), через запятую</label>
+      <input id="qtyList" value="10,20,30,50,100,200,300,500,1000,5000,10000" />
+
+      <div class="note">
+        Вывод: по двум типам доставки (по кг и по кубу) будут строки на каждое количество.
+        В ячейках: <span class="badge">прибыль</span> и <span class="badge">маржа%</span> (маржа от выручки).
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Коробка и доставка</h2>
+
+      <div class="row">
+        <div>
+          <label>Длина (см)</label>
+          <input id="L" type="number" step="0.01" value="65" />
+        </div>
+        <div>
+          <label>Ширина (см)</label>
+          <input id="W" type="number" step="0.01" value="52" />
+        </div>
+        <div>
+          <label>Высота (см)</label>
+          <input id="H" type="number" step="0.01" value="32" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Вес (кг)</label>
+          <input id="kg" type="number" step="0.0001" value="7.2" />
+        </div>
+        <div>
+          <label>Ставка за кг ($/кг)</label>
+          <input id="rateKg" type="number" step="0.0001" value="1.8" />
+        </div>
+        <div>
+          <label>Ставка за куб ($/м³)</label>
+          <input id="rateM3" type="number" step="0.0001" value="230" />
+        </div>
+      </div>
+
+      <label>Правило карго</label>
+      <select id="cargoRule">
+        <option value="max">Брать максимум (как обычно)</option>
+        <option value="kg">Только по кг</option>
+        <option value="m3">Только по кубу</option>
+      </select>
+
+      <div class="note small">
+        Объём считается как (см/100) × (см/100) × (см/100).<br/>
+        Если выбрано “Брать максимум”, доставка = max(по кг, по кубу).
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Округление и формат</h2>
+
+      <div class="row">
+        <div>
+          <label>Округлять TJS до</label>
+          <input id="roundSom" type="number" step="1" value="2" />
+        </div>
+        <div>
+          <label>Округлять % до</label>
+          <input id="roundPct" type="number" step="1" value="2" />
+        </div>
+      </div>
+
+      <label>Показывать</label>
+      <div class="row">
+        <label class="small"><input type="checkbox" id="showRevenue" checked /> Выручку</label>
+        <label class="small"><input type="checkbox" id="showCosts" checked /> Закуп / доставка / итого</label>
+      </div>
+
+      <div class="actions">
+        <button id="calcBtn">Пересчитать</button>
+        <button id="resetBtn">Сброс</button>
+		<button id="csvBtn">Экспорт CSV</button>
+      </div>
+
+      <div id="summary" class="note mono"></div>
+	  <div id="unitCostBox" class="note mono" style="margin-left:auto; white-space:pre;"></div>
+
+    </div>
+
+    <div class="card">
+      <h2>Подсказка</h2>
+      <div class="note">
+        Маржа% считается как:<br/>
+        <span class="mono">маржа% = (прибыль / выручка) × 100</span><br/><br/>
+        Прибыль на строку:<br/>
+        <span class="mono">прибыль = выручка - (закуп + доставка)</span><br/><br/>
+        Закуп и доставка умножаются на количество.
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap" style="margin-top:14px;">
+    <table id="matrix"></table>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function parseList(str) {
+      return String(str)
+        .split(/[,;\n ]+/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(Number)
+        .filter(n => Number.isFinite(n));
+    }
+
+    function roundN(x, d) {
+      const p = Math.pow(10, d);
+      return Math.round((x + Number.EPSILON) * p) / p;
+    }
+
+    function fmt(x, d=2) {
+      if (!Number.isFinite(x)) return "—";
+      return roundN(x, d).toLocaleString("ru-RU", { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+
+	function addSeparatorRow(colCount) {
+	  const tr = document.createElement("tr");
+	  const td = document.createElement("td");
+	  td.colSpan = colCount;
+	  td.style.textAlign = "center";
+	  td.style.fontWeight = "bold";
+	  td.style.background = "#fafafa";
+	  td.textContent = "|";
+	  tr.appendChild(td);
+	  $("matrix").appendChild(tr);
+	}
+	
+	function renderUnitCosts({ fx, buySomUnit, shipSomKgUnit, shipSomM3Unit, shipSomCargoUnit }) {
+		  const box = $("unitCostBox");
+		  const buyUsd = buySomUnit / fx;
+		  const shipKgUsd = shipSomKgUnit / fx;
+		  const shipM3Usd = shipSomM3Unit / fx;
+		  const shipCargoUsd = shipSomCargoUnit / fx;
+
+		  function line(label, som) {
+			return `${label}: ${fmt(som, 2)} TJS ($${fmtUsd(som / fx, 2)})`;
+		  }
+
+		  box.textContent =
+			"Себестоимость 1 шт\n" + 
+			line("Дост. правило", shipSomCargoUnit) + "\n" +
+			"Итого (кг): " + fmt(buySomUnit + shipSomKgUnit, 2) + " TJS ($" + fmtUsd((buySomUnit + shipSomKgUnit)/fx, 2) + ")\n" +
+			"Итого (куб): " + fmt(buySomUnit + shipSomM3Unit, 2) + " TJS ($" + fmtUsd((buySomUnit + shipSomM3Unit)/fx, 2) + ")\n" +
+			"Итого (правило): " + fmt(buySomUnit + shipSomCargoUnit, 2) + " TJS ($" + fmtUsd((buySomUnit + shipSomCargoUnit)/fx, 2) + ")";
+		}
+
+ 
+    function calc() {
+      const buyUsd = Number($("buyUsd").value);
+      const fx = Number($("fx").value);
+
+      const L = Number($("L").value);
+      const W = Number($("W").value);
+      const H = Number($("H").value);
+
+      const kg = Number($("kg").value);
+      const rateKg = Number($("rateKg").value);
+      const rateM3 = Number($("rateM3").value);
+
+      const sellSom = parseList($("sellSomList").value);
+      const qtys = parseList($("qtyList").value);
+
+      const cargoRule = $("cargoRule").value;
+
+      const roundSom = Math.max(0, Math.min(6, Number($("roundSom").value)));
+      const roundPct = Math.max(0, Math.min(6, Number($("roundPct").value)));
+
+      const showRevenue = $("showRevenue").checked;
+      const showCosts = $("showCosts").checked;
+
+      // Volume m3
+      const volM3 = (L/100) * (W/100) * (H/100);
+
+      // Shipping in USD
+      const shipUsdKg = kg * rateKg;
+      const shipUsdM3 = volM3 * rateM3;
+
+      // Apply rule
+      let shipUsdCargo;
+      if (cargoRule === "kg") shipUsdCargo = shipUsdKg;
+      else if (cargoRule === "m3") shipUsdCargo = shipUsdM3;
+      else shipUsdCargo = Math.max(shipUsdKg, shipUsdM3);
+
+      // Convert to som
+      const buySomUnit = buyUsd * fx;
+      const shipSomKgUnit = shipUsdKg * fx;
+      const shipSomM3Unit = shipUsdM3 * fx;
+      const shipSomCargoUnit = shipUsdCargo * fx;
+renderUnitCosts({ fx, buySomUnit, shipSomKgUnit, shipSomM3Unit, shipSomCargoUnit });
+
+      // Summary
+      $("summary").innerText =
+        `Объём: ${fmt(volM3, 5)} м³\n` +
+        `Доставка по кг: ${fmt(shipUsdKg, 4)} $ = ${fmt(shipSomKgUnit, roundSom)} TJS\n` +
+        `Доставка по кубу: ${fmt(shipUsdM3, 4)} $ = ${fmt(shipSomM3Unit, roundSom)} TJS\n` +
+        `По правилу: ${cargoRule === "max" ? "max(кг, куб)" : cargoRule} => ${fmt(shipUsdCargo, 4)} $ = ${fmt(shipSomCargoUnit, roundSom)} TJS\n` +
+       `Закуп 1 шт: ${fmt(buyUsd, 4)} USD = ${fmt(buySomUnit, roundSom)} TJS`;
+
+      // Build table
+      const tbl = $("matrix");
+      tbl.innerHTML = "";
+
+      const header = document.createElement("tr");
+      const baseHeads = ["Кол-во", "Тип доставки"];
+      const costHeads = showCosts ? ["Закуп", "Доставка", "Итого"] : [];
+      const revHeads = showRevenue ? ["Выручка"] : [];
+      const priceHeads = sellSom.map(p => `Цена ${p}`);
+      [...baseHeads, ...costHeads, ...revHeads, ...priceHeads].forEach(h => {
+        const th = document.createElement("th");
+        th.textContent = h;
+        header.appendChild(th);
+      });
+      tbl.appendChild(header);
+
+      function addRow(qty, type, shipUnitSom) {
+        const buyTotal = buySomUnit * qty;
+        const shipTotal = shipUnitSom * qty;
+        const costTotal = buyTotal + shipTotal;
+
+        const tr = document.createElement("tr");
+
+        const tdQty = document.createElement("td"); tdQty.textContent = qty; tr.appendChild(tdQty);
+        const tdType = document.createElement("td"); tdType.textContent = type; tr.appendChild(tdType);
+
+		if (showCosts) {
+		  const tdBuy = document.createElement("td"); tdBuy.innerHTML = moneyCellHtml(buyTotal, fx, roundSom); tr.appendChild(tdBuy);
+		  const tdShip = document.createElement("td"); tdShip.innerHTML = moneyCellHtml(shipTotal, fx, roundSom); tr.appendChild(tdShip);
+		  const tdTot = document.createElement("td"); tdTot.innerHTML = moneyCellHtml(costTotal, fx, roundSom); tr.appendChild(tdTot);
+		}
+
+
+        if (showRevenue) {
+		  const tdRev = document.createElement("td");
+		  tdRev.textContent = "см. цену →";
+		  tdRev.className = "small";
+		  tr.appendChild(tdRev);
+		}
+
+
+        sellSom.forEach(price => {
+          const revenue = price * qty;
+          const profit = revenue - costTotal;
+          const marginPct = revenue === 0 ? 0 : (profit / revenue) * 100;
+
+          const td = document.createElement("td");
+          td.innerHTML =
+			  moneyCellHtml(profit, fx, roundSom) +
+			  `<div class="small ${marginClass(marginPct)}">${fmt(marginPct, roundPct)}%</div>` +
+			  (showRevenue ? `<div class="small">выручка ${moneyCellHtml(revenue, fx, roundSom)}</div>` : "");
+
+          tr.appendChild(td);
+        });
+
+        tbl.appendChild(tr);
+      }
+
+      qtys.forEach((qty, index) => {
+		  if (index !== 0) {
+			addSeparatorRow(
+			  $("matrix").rows[0].cells.length
+			);
+		  }
+
+		  addRow(qty, "Кг", shipSomKgUnit);
+		  addRow(qty, "Куб", shipSomM3Unit);
+		  addRow(qty, "Карго* (правило)", shipSomCargoUnit);
+		});
+
+    }
+	
+	function marginClass(pct) {
+	  if (pct < 11) return "m-red";
+	  if (pct < 16) return "m-orange";
+	  if (pct > 40) return "m-purple";
+	  if (pct > 20) return "m-green";
+	  return ""; // 15–20 без подсветки
+	}
+
+	
+	function fmtUsd(x, d=2) {
+	  if (!Number.isFinite(x)) return "—";
+	  return roundN(x, d).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+	}
+
+	function moneyCellHtml(amountSom, fx, roundSom) {
+	  const usd = amountSom / fx;
+	  return `
+		<div class="money">
+		  <div class="som">
+			${fmt(amountSom, roundSom)}
+			<span class="cur-tjs"> TJS</span>
+		  </div>
+		  <div class="cur-usd">
+			($${fmtUsd(usd, 2)})
+		  </div>
+		</div>
+	  `;
+	}
+  
+    function resetDefaults() {
+      $("buyUsd").value = 16.1;
+      $("fx").value = 9.25;
+      $("sellSomList").value = "380,450,500,550";
+      $("qtyList").value = "10,20,30,50,100,200,300,500,1000,5000,10000";
+      $("L").value = 65;
+      $("W").value = 52;
+      $("H").value = 32;
+      $("kg").value = 7.2;
+      $("rateKg").value = 1.8;
+      $("rateM3").value = 230;
+      $("cargoRule").value = "max";
+      $("roundSom").value = 2;
+      $("roundPct").value = 2;
+      $("showRevenue").checked = true;
+      $("showCosts").checked = true;
+      calc();
+    }
+
+    $("calcBtn").addEventListener("click", calc);
+    $("resetBtn").addEventListener("click", resetDefaults);
+
+    // Auto-calc on enter
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) {
+        calc();
+      }
+    });
+
+function escapeCsv(v) {
+    const s = String(v ?? "");
+    if (/[",\n;]/.test(s)) return `"${s.replaceAll('"', '""')}"`;
+    return s;
+  }
+
+  function downloadText(filename, text) {
+    const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportCsv() {
+    // те же входные данные, что и calc()
+    const buyUsd = Number($("buyUsd").value);
+    const fx = Number($("fx").value);
+
+    const L = Number($("L").value);
+    const W = Number($("W").value);
+    const H = Number($("H").value);
+
+    const kg = Number($("kg").value);
+    const rateKg = Number($("rateKg").value);
+    const rateM3 = Number($("rateM3").value);
+
+    const sellSom = parseList($("sellSomList").value);
+    const qtys = parseList($("qtyList").value);
+
+    const cargoRule = $("cargoRule").value;
+
+    // volume
+    const volM3 = (L/100) * (W/100) * (H/100);
+
+    // ship usd
+    const shipUsdKg = kg * rateKg;
+    const shipUsdM3 = volM3 * rateM3;
+
+    let shipUsdCargo;
+    if (cargoRule === "kg") shipUsdCargo = shipUsdKg;
+    else if (cargoRule === "m3") shipUsdCargo = shipUsdM3;
+    else shipUsdCargo = Math.max(shipUsdKg, shipUsdM3);
+
+    // unit som
+    const buySomUnit = buyUsd * fx;
+    const shipSomKgUnit = shipUsdKg * fx;
+    const shipSomM3Unit = shipUsdM3 * fx;
+    const shipSomCargoUnit = shipUsdCargo * fx;
+
+    // CSV header
+    const cols = [
+      "qty",
+      "ship_type",
+      "fx_som_per_usd",
+      "buy_unit_usd",
+      "buy_unit_som",
+      "ship_unit_usd",
+      "ship_unit_som",
+      "buy_total_som",
+      "ship_total_som",
+      "cost_total_som",
+      "sell_price_som",
+      "revenue_som",
+      "profit_som",
+      "margin_pct",
+      "sell_price_usd",
+      "revenue_usd",
+      "profit_usd",
+      "volume_m3",
+      "ship_usd_kg",
+      "ship_usd_m3",
+      "ship_usd_rule"
+    ];
+
+    const rows = [cols.join(";")];
+
+    function pushRowsForType(qty, shipType, shipUnitSom, shipUnitUsd) {
+      const buyTotalSom = buySomUnit * qty;
+      const shipTotalSom = shipUnitSom * qty;
+      const costTotalSom = buyTotalSom + shipTotalSom;
+
+      sellSom.forEach(priceSom => {
+        const revenueSom = priceSom * qty;
+        const profitSom = revenueSom - costTotalSom;
+        const marginPct = revenueSom === 0 ? 0 : (profitSom / revenueSom) * 100;
+
+        const priceUsd = priceSom / fx;
+        const revenueUsd = revenueSom / fx;
+        const profitUsd = profitSom / fx;
+
+        const r = [
+          qty,
+          shipType,
+          fx,
+          buyUsd,
+          buySomUnit,
+          shipUnitUsd,
+          shipUnitSom,
+          buyTotalSom,
+          shipTotalSom,
+          costTotalSom,
+          priceSom,
+          revenueSom,
+          profitSom,
+          marginPct,
+          priceUsd,
+          revenueUsd,
+          profitUsd,
+          volM3,
+          shipUsdKg,
+          shipUsdM3,
+          shipUsdCargo
+        ].map(escapeCsv).join(";");
+        rows.push(r);
+      });
+    }
+
+    qtys.forEach(qty => {
+      pushRowsForType(qty, "kg", shipSomKgUnit, shipUsdKg);
+      pushRowsForType(qty, "m3", shipSomM3Unit, shipUsdM3);
+      pushRowsForType(qty, "cargo_rule", shipSomCargoUnit, shipUsdCargo);
+    });
+
+    const filename = `margin_matrix_${new Date().toISOString().slice(0,10)}.csv`;
+    downloadText(filename, rows.join("\n"));
+  }
+    $("csvBtn").addEventListener("click", exportCsv);
+
+    calc();
+  </script>
+</body>
+</html>
